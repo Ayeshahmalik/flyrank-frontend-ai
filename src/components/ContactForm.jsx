@@ -12,10 +12,13 @@ const MESSAGE_MAX = 600;
 
 function validateField(name, value) {
   switch (name) {
-    case "name":
-      if (!value.trim()) return "Your name is missing.";
-      if (value.trim().length < 2) return "That name looks too short.";
+    case "name": {
+      const trimmed = value.trim();
+      if (!trimmed) return "Your name is missing.";
+      const letterCount = (trimmed.match(/\p{L}/gu) || []).length;
+      if (letterCount < 2) return "That name looks too short.";
       return "";
+    }
     case "email":
       if (!value.trim()) return "An email address is needed to write back.";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))
@@ -61,7 +64,14 @@ export default function ContactForm() {
     });
     setErrors(nextErrors);
     setTouched({ name: true, email: true, message: true });
-    return Object.values(nextErrors).every((msg) => !msg);
+
+    const firstInvalid = fieldsToValidate.find((name) => nextErrors[name]);
+    if (firstInvalid) {
+      // Send keyboard/screen-reader users straight to the first problem field.
+      document.getElementById(firstInvalid)?.focus();
+    }
+
+    return !firstInvalid;
   }
 
   async function handleSubmit(e) {
@@ -72,15 +82,24 @@ export default function ContactForm() {
 
     if (!validateAll()) return;
 
+    // Trim whitespace from submitted values without mutating what's on screen.
+    const payload = {
+      name: values.name.trim(),
+      email: values.email.trim(),
+      subject: values.subject.trim(),
+      message: values.message.trim(),
+    };
+
     setStatus("sending");
     try {
       // Replace with your real endpoint:
       // await fetch("/api/contact", {
       //   method: "POST",
       //   headers: { "Content-Type": "application/json" },
-      //   body: JSON.stringify(values),
+      //   body: JSON.stringify(payload),
       // });
       await new Promise((resolve) => setTimeout(resolve, 1100));
+      setValues((v) => ({ ...v, ...payload }));
       setStatus("sent");
     } catch {
       setStatus("failed");
@@ -98,7 +117,7 @@ export default function ContactForm() {
     return (
       <div className="w-full max-w-lg mx-auto bg-stone-50 border border-stone-300 rounded-sm p-10 text-center">
         <div className="mx-auto mb-5 w-14 h-14 rounded-full bg-blue-900 flex items-center justify-center">
-          <Check className="w-6 h-6 text-amber-400" strokeWidth={2.5} />
+          <Check className="w-6 h-6 text-amber-400" strokeWidth={2.5} aria-hidden="true" />
         </div>
         <p className="font-mono text-xs tracking-widest uppercase text-stone-500 mb-2">Delivered</p>
         <h3 className="font-serif text-2xl text-stone-900 mb-3">Your message is on its way.</h3>
@@ -127,7 +146,7 @@ export default function ContactForm() {
           <h2 className="font-serif text-3xl text-stone-900">Say hello</h2>
         </div>
         <div className="hidden sm:flex flex-col items-center justify-center w-16 h-16 rounded-full border-2 border-dashed border-stone-300 text-stone-400">
-          <Mail className="w-5 h-5" />
+          <Mail className="w-5 h-5" aria-hidden="true" />
         </div>
       </div>
 
@@ -153,6 +172,7 @@ export default function ContactForm() {
           onBlur={handleBlur}
           placeholder="Jordan Lee"
           autoComplete="name"
+          required
         />
 
         <Field
@@ -166,6 +186,7 @@ export default function ContactForm() {
           onBlur={handleBlur}
           placeholder="jordan@example.com"
           autoComplete="email"
+          required
         />
 
         <Field
@@ -200,6 +221,7 @@ export default function ContactForm() {
             onChange={handleChange}
             onBlur={handleBlur}
             placeholder="Tell me a bit about what you have in mind..."
+            aria-required="true"
             aria-invalid={touched.message && !!errors.message}
             aria-describedby={errors.message ? "message-error" : undefined}
             className={`w-full resize-none bg-white border rounded-sm px-3.5 py-2.5 text-stone-900 placeholder-stone-400 outline-none transition-colors focus:ring-2 focus:ring-blue-900/20 ${
@@ -209,8 +231,8 @@ export default function ContactForm() {
             }`}
           />
           {touched.message && errors.message && (
-            <p id="message-error" className="mt-1.5 flex items-center gap-1.5 text-sm text-red-700">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <p id="message-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm text-red-700">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               {errors.message}
             </p>
           )}
@@ -223,20 +245,23 @@ export default function ContactForm() {
         >
           {status === "sending" ? (
             <>
-              <span className="w-3.5 h-3.5 border-2 border-stone-50/40 border-t-stone-50 rounded-full animate-spin" />
+              <span
+                className="w-3.5 h-3.5 border-2 border-stone-50/40 border-t-stone-50 rounded-full animate-spin"
+                aria-hidden="true"
+              />
               Sending
             </>
           ) : (
             <>
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
               Send message
             </>
           )}
         </button>
 
         {status === "failed" && (
-          <p className="flex items-center gap-1.5 text-sm text-red-700 justify-center">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <p role="alert" className="flex items-center gap-1.5 text-sm text-red-700 justify-center">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             Something went wrong. Please try again.
           </p>
         )}
@@ -257,6 +282,7 @@ function Field({
   placeholder,
   autoComplete,
   optional,
+  required,
 }) {
   return (
     <div>
@@ -265,7 +291,7 @@ function Field({
         {optional && <span className="text-stone-400 normal-case tracking-normal"> · optional</span>}
       </label>
       <div className="relative">
-        <Icon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
+        <Icon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" aria-hidden="true" />
         <input
           id={name}
           name={name}
@@ -275,6 +301,7 @@ function Field({
           onBlur={onBlur}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          aria-required={required ? "true" : undefined}
           aria-invalid={!!error}
           aria-describedby={error ? `${name}-error` : undefined}
           className={`w-full bg-white border rounded-sm pl-10 pr-3.5 py-2.5 text-stone-900 placeholder-stone-400 outline-none transition-colors focus:ring-2 focus:ring-blue-900/20 ${
@@ -283,8 +310,8 @@ function Field({
         />
       </div>
       {error && (
-        <p id={`${name}-error`} className="mt-1.5 flex items-center gap-1.5 text-sm text-red-700">
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+        <p id={`${name}-error`} role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm text-red-700">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           {error}
         </p>
       )}
